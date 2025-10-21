@@ -1,0 +1,332 @@
+
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>繪畫遊戲</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            touch-action: none; /* 防止在畫布上繪圖時滾動頁面 */
+        }
+        .tool-button {
+            transition: all 0.2s ease-in-out;
+        }
+        .tool-button:hover {
+            transform: scale(1.05);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+        }
+        .tool-button.active {
+            background-color: #3b82f6; /* 藍色 */
+            color: white;
+            border-color: #3b82f6;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 flex items-center justify-center min-h-screen">
+
+    <div class="w-full max-w-7xl p-4 md:p-6 bg-white rounded-2xl shadow-lg">
+        <h1 class="text-3xl font-bold text-center text-gray-800 mb-4">🎨 繪畫遊戲 🎨</h1>
+        
+        <!-- 工具列 -->
+        <div class="flex flex-wrap items-center justify-center gap-3 p-4 bg-gray-50 rounded-lg mb-4 shadow-inner">
+            <!-- 顏色選擇 -->
+            <div class="flex items-center gap-2">
+                <label for="colorPicker" class="text-lg font-medium text-gray-700">顏色:</label>
+                <input type="color" id="colorPicker" value="#000000" class="w-12 h-12 p-1 bg-white border-2 border-gray-300 rounded-lg cursor-pointer">
+            </div>
+
+            <!-- 筆刷尺寸 -->
+            <div class="flex items-center gap-2">
+                <label for="brushSize" class="text-lg font-medium text-gray-700">尺寸:</label>
+                <input type="range" id="brushSize" min="1" max="50" value="5" class="w-32 cursor-pointer">
+                <span id="brushSizeValue" class="text-lg font-semibold text-gray-700 w-8 text-center">5</span>
+            </div>
+
+            <!-- 工具按鈕 -->
+            <button data-tool="brush" class="tool-button active px-4 py-2 bg-white border-2 border-gray-300 rounded-lg font-semibold text-gray-700">畫筆</button>
+            <button data-tool="eraser" class="tool-button px-4 py-2 bg-white border-2 border-gray-300 rounded-lg font-semibold text-gray-700">橡皮擦</button>
+            <button data-tool="spray" class="tool-button px-4 py-2 bg-white border-2 border-gray-300 rounded-lg font-semibold text-gray-700">噴漆</button>
+            <button data-tool="ribbon" class="tool-button px-4 py-2 bg-white border-2 border-gray-300 rounded-lg font-semibold text-gray-700">彩帶</button>
+            <button data-tool="line" class="tool-button px-4 py-2 bg-white border-2 border-gray-300 rounded-lg font-semibold text-gray-700">直線</button>
+            <button data-tool="dashedLine" class="tool-button px-4 py-2 bg-white border-2 border-gray-300 rounded-lg font-semibold text-gray-700">虛線</button>
+            <button data-tool="rect" class="tool-button px-4 py-2 bg-white border-2 border-gray-300 rounded-lg font-semibold text-gray-700">矩形</button>
+            <button data-tool="circle" class="tool-button px-4 py-2 bg-white border-2 border-gray-300 rounded-lg font-semibold text-gray-700">圓形</button>
+            <button data-tool="triangle" class="tool-button px-4 py-2 bg-white border-2 border-gray-300 rounded-lg font-semibold text-gray-700">三角形</button>
+            <button data-tool="star" class="tool-button px-4 py-2 bg-white border-2 border-gray-300 rounded-lg font-semibold text-gray-700">星星</button>
+            <button data-tool="fillStar" class="tool-button px-4 py-2 bg-white border-2 border-gray-300 rounded-lg font-semibold text-gray-700">實心星星</button>
+            <button data-tool="fillRect" class="tool-button px-4 py-2 bg-white border-2 border-gray-300 rounded-lg font-semibold text-gray-700">實心矩形</button>
+            <button data-tool="fillCircle" class="tool-button px-4 py-2 bg-white border-2 border-gray-300 rounded-lg font-semibold text-gray-700">實心圓</button>
+
+            <!-- 操作按鈕 -->
+            <button id="clearBtn" class="tool-button px-4 py-2 bg-red-500 text-white border-2 border-red-500 rounded-lg font-semibold hover:bg-red-600">清除畫布</button>
+            <a id="saveBtn" class="tool-button text-center px-4 py-2 bg-green-500 text-white border-2 border-green-500 rounded-lg font-semibold hover:bg-green-600" href="#" download="我的畫作.png">儲存圖片</a>
+        </div>
+
+        <!-- 畫布 -->
+        <canvas id="drawingCanvas" class="w-full h-auto bg-white border-2 border-gray-300 rounded-lg shadow-md cursor-crosshair"></canvas>
+    </div>
+
+    <script>
+        window.addEventListener('load', () => {
+            const canvas = document.getElementById('drawingCanvas');
+            const ctx = canvas.getContext('2d');
+            const colorPicker = document.getElementById('colorPicker');
+            const brushSize = document.getElementById('brushSize');
+            const brushSizeValue = document.getElementById('brushSizeValue');
+            const toolButtons = document.querySelectorAll('.tool-button[data-tool]');
+            const clearBtn = document.getElementById('clearBtn');
+            const saveBtn = document.getElementById('saveBtn');
+
+            let isDrawing = false;
+            let lastX = 0;
+            let lastY = 0;
+            let startX = 0;
+            let startY = 0;
+            let currentTool = 'brush';
+            let currentColor = '#000000';
+            let canvasSnapshot;
+            
+            function resizeCanvas() {
+                const existingContent = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                const rect = canvas.getBoundingClientRect();
+                canvas.width = rect.width;
+                canvas.height = rect.height;
+                ctx.putImageData(existingContent, 0, 0);
+            }
+
+            resizeCanvas();
+            window.addEventListener('resize', resizeCanvas);
+
+            function drawShapeOnCanvas(cx, cy, spikes, outerRadius, innerRadius, isFill = false) {
+                let rot = Math.PI / 2 * 3;
+                let x = cx;
+                let y = cy;
+                let step = Math.PI / spikes;
+                ctx.beginPath();
+                ctx.moveTo(cx, cy - outerRadius);
+                for (let i = 0; i < spikes; i++) {
+                    x = cx + Math.cos(rot) * outerRadius;
+                    y = cy + Math.sin(rot) * outerRadius;
+                    ctx.lineTo(x, y);
+                    rot += step;
+                    x = cx + Math.cos(rot) * innerRadius;
+                    y = cy + Math.sin(rot) * innerRadius;
+                    ctx.lineTo(x, y);
+                    rot += step;
+                }
+                ctx.lineTo(cx, cy - outerRadius);
+                ctx.closePath();
+                if (isFill) {
+                    ctx.fill();
+                } else {
+                    ctx.stroke();
+                }
+            }
+
+
+            function draw(e) {
+                if (!isDrawing) return;
+                
+                const { x, y } = getEventCoordinates(e);
+
+                const shapeTools = ['line', 'dashedLine', 'rect', 'circle', 'triangle', 'fillRect', 'fillCircle', 'star', 'fillStar'];
+                if (shapeTools.includes(currentTool)) {
+                    ctx.putImageData(canvasSnapshot, 0, 0);
+                }
+
+                ctx.lineCap = 'round';
+                ctx.lineJoin = 'round';
+                ctx.strokeStyle = currentColor;
+                ctx.fillStyle = currentColor;
+                ctx.lineWidth = brushSize.value;
+                ctx.setLineDash([]); // Reset to solid line by default
+
+                switch (currentTool) {
+                    case 'brush':
+                    case 'spray':
+                    case 'ribbon':
+                        ctx.globalCompositeOperation = 'source-over';
+                        break;
+                    case 'eraser':
+                        ctx.globalCompositeOperation = 'destination-out';
+                        break;
+                    default:
+                        ctx.globalCompositeOperation = 'source-over';
+                        break;
+                }
+
+                switch (currentTool) {
+                    case 'brush':
+                        ctx.beginPath();
+                        ctx.moveTo(lastX, lastY);
+                        ctx.lineTo(x, y);
+                        ctx.stroke();
+                        [lastX, lastY] = [x, y];
+                        break;
+                    case 'eraser':
+                        ctx.beginPath();
+                        ctx.moveTo(lastX, lastY);
+                        ctx.lineTo(x, y);
+                        ctx.stroke();
+                        [lastX, lastY] = [x, y];
+                        break;
+                    case 'spray':
+                        const sprayRadius = brushSize.value;
+                        const sprayDensity = 50;
+                        for (let i = 0; i < sprayDensity; i++) {
+                            const offsetX = (Math.random() - 0.5) * sprayRadius * 2;
+                            const offsetY = (Math.random() - 0.5) * sprayRadius * 2;
+                            if (offsetX * offsetX + offsetY * offsetY <= sprayRadius * sprayRadius) {
+                                ctx.fillRect(x + offsetX, y + offsetY, 1, 1);
+                            }
+                        }
+                        break;
+                    case 'ribbon':
+                        const ribbonSpacing = brushSize.value / 2;
+                        ctx.lineWidth = Math.max(1, brushSize.value / 8);
+                        const dx = x - lastX;
+                        const dy = y - lastY;
+                        const dist = Math.sqrt(dx * dx + dy * dy);
+                        if (dist === 0) break;
+                        const udx = dx / dist;
+                        const udy = dy / dist;
+                        for (let i = -1; i <= 1; i++) {
+                            const offsetX = -udy * ribbonSpacing * i;
+                            const offsetY = udx * ribbonSpacing * i;
+                            ctx.beginPath();
+                            ctx.moveTo(lastX + offsetX, lastY + offsetY);
+                            ctx.lineTo(x + offsetX, y + offsetY);
+                            ctx.stroke();
+                        }
+                        [lastX, lastY] = [x, y];
+                        break;
+                    case 'line':
+                        ctx.beginPath();
+                        ctx.moveTo(startX, startY);
+                        ctx.lineTo(x, y);
+                        ctx.stroke();
+                        break;
+                    case 'dashedLine':
+                        ctx.setLineDash([15, 8]);
+                        ctx.beginPath();
+                        ctx.moveTo(startX, startY);
+                        ctx.lineTo(x, y);
+                        ctx.stroke();
+                        break;
+                    case 'rect':
+                        ctx.strokeRect(startX, startY, x - startX, y - startY);
+                        break;
+                    case 'circle':
+                        const radius = Math.sqrt(Math.pow(x - startX, 2) + Math.pow(y - startY, 2));
+                        ctx.beginPath();
+                        ctx.arc(startX, startY, radius, 0, 2 * Math.PI);
+                        ctx.stroke();
+                        break;
+                    case 'triangle':
+                        ctx.beginPath();
+                        ctx.moveTo(startX, startY);
+                        ctx.lineTo(x, y);
+                        ctx.lineTo(startX - (x - startX), y);
+                        ctx.closePath();
+                        ctx.stroke();
+                        break;
+                    case 'star':
+                        const outerRadius = Math.sqrt(Math.pow(x - startX, 2) + Math.pow(y - startY, 2));
+                        drawShapeOnCanvas(startX, startY, 5, outerRadius, outerRadius / 2.5, false);
+                        break;
+                    case 'fillStar':
+                        const fillOuterRadius = Math.sqrt(Math.pow(x - startX, 2) + Math.pow(y - startY, 2));
+                        drawShapeOnCanvas(startX, startY, 5, fillOuterRadius, fillOuterRadius / 2.5, true);
+                        break;
+                    case 'fillRect':
+                         ctx.fillRect(startX, startY, x - startX, y - startY);
+                         break;
+                    case 'fillCircle':
+                        const fillRadius = Math.sqrt(Math.pow(x - startX, 2) + Math.pow(y - startY, 2));
+                        ctx.beginPath();
+                        ctx.arc(startX, startY, fillRadius, 0, 2 * Math.PI);
+                        ctx.fill();
+                        break;
+                }
+            }
+
+            function getEventCoordinates(e) {
+                if (e.touches && e.touches.length > 0) {
+                    const rect = canvas.getBoundingClientRect();
+                    return {
+                        x: e.touches[0].clientX - rect.left,
+                        y: e.touches[0].clientY - rect.top
+                    };
+                }
+                return {
+                    x: e.offsetX,
+                    y: e.offsetY
+                };
+            }
+
+            function startDrawing(e) {
+                isDrawing = true;
+                const { x, y } = getEventCoordinates(e);
+                [startX, startY] = [x, y];
+                [lastX, lastY] = [x, y];
+                canvasSnapshot = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                ctx.beginPath(); // Start a new path
+            }
+
+            function stopDrawing() {
+                if (!isDrawing) return;
+                isDrawing = false;
+            }
+
+            canvas.addEventListener('mousedown', startDrawing);
+            canvas.addEventListener('mousemove', draw);
+            canvas.addEventListener('mouseup', stopDrawing);
+            canvas.addEventListener('mouseout', stopDrawing);
+            canvas.addEventListener('touchstart', startDrawing);
+            canvas.addEventListener('touchmove', draw);
+            canvas.addEventListener('touchend', stopDrawing);
+            canvas.addEventListener('touchcancel', stopDrawing);
+
+            colorPicker.addEventListener('change', (e) => {
+                currentColor = e.target.value;
+            });
+
+            brushSize.addEventListener('input', (e) => {
+                brushSizeValue.textContent = e.target.value;
+            });
+
+            toolButtons.forEach(button => {
+                button.addEventListener('click', () => {
+                    toolButtons.forEach(btn => btn.classList.remove('active'));
+                    button.classList.add('active');
+                    currentTool = button.dataset.tool;
+                });
+            });
+            
+            clearBtn.addEventListener('click', () => {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+            });
+
+            saveBtn.addEventListener('click', () => {
+                const tempCanvas = document.createElement('canvas');
+                const tempCtx = tempCanvas.getContext('2d');
+                tempCanvas.width = canvas.width;
+                tempCanvas.height = canvas.height;
+                
+                tempCtx.fillStyle = 'white';
+                tempCtx.fillRect(0, 0, tempCanvas.width, tempCanvas.height);
+                tempCtx.drawImage(canvas, 0, 0);
+
+                const dataURL = tempCanvas.toDataURL('image/png');
+                saveBtn.href = dataURL;
+            });
+
+        });
+    </script>
+</body>
+</html>
+
